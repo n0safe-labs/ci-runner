@@ -23,7 +23,10 @@ prepare_github_app_git_token() {
   deploy_group="$(id -gn "$DEPLOY_USER")"
   install -d -o root -g "$deploy_group" -m 0750 "$CI_RUNNER_GIT_RUNTIME_DIR"
   rm -f "$CI_RUNNER_GIT_TOKEN_FILE"
-  (umask 077; "$CI_RUNNER_GIT_TOKEN_HELPER" > "$CI_RUNNER_GIT_TOKEN_FILE")
+  if ! (umask 077; "$CI_RUNNER_GIT_TOKEN_HELPER" > "$CI_RUNNER_GIT_TOKEN_FILE"); then
+    rm -f "$CI_RUNNER_GIT_TOKEN_FILE"
+    return 1
+  fi
   chown "root:$deploy_group" "$CI_RUNNER_GIT_TOKEN_FILE"
   chmod 0440 "$CI_RUNNER_GIT_TOKEN_FILE"
 }
