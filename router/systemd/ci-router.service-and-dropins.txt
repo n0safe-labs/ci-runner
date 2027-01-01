@@ -1,0 +1,53 @@
+# /etc/systemd/system/ci-router.service
+[Unit]
+Description=n0safe CI Router
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sebille
+Group=sebille
+
+WorkingDirectory=/home/sebille/projects/ci-router
+EnvironmentFile=/etc/ci-router/ci-router.env
+Environment=RUST_LOG=info
+
+ExecStart=/home/sebille/projects/ci-router/target/release/ci-router
+
+Restart=on-failure
+RestartSec=3
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
+
+# /etc/systemd/system/ci-router.service.d/control-plane.conf
+[Unit]
+RequiresMountsFor=/srv/ci-router-data
+Wants=ci-router-provider-health.service
+After=local-fs.target ci-router-provider-health.service
+
+[Service]
+WorkingDirectory=/home/sebille/projects/ci-control-plane
+ExecStart=
+ExecStart=/home/sebille/projects/ci-control-plane/target/release/ci-router
+ReadWritePaths=/srv/ci-router-data
+
+# /etc/systemd/system/ci-router.service.d/storage.conf
+[Unit]
+RequiresMountsFor=/srv/ci-router-data
+After=local-fs.target
+
+[Service]
+ReadWritePaths=/srv/ci-router-data

@@ -1,0 +1,30 @@
+# /etc/systemd/system/ci-router-provider-health.service
+[Unit]
+Description=n0safe CI provider health monitor
+Wants=network-online.target
+After=network-online.target local-fs.target
+RequiresMountsFor=/srv/ci-router-data
+
+[Service]
+Type=simple
+User=sebille
+Group=sebille
+EnvironmentFile=/etc/ci-router/provider-health.env
+ExecStart=/usr/bin/python3 /home/sebille/projects/ci-control-plane/ops/provider_health_monitor.py
+Restart=always
+RestartSec=10
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+ReadWritePaths=/srv/ci-router-data
+
+[Install]
+WantedBy=multi-user.target
