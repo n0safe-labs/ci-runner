@@ -30,6 +30,9 @@ command -v runuser >/dev/null || fail "runuser is required"
 command -v git >/dev/null || fail "git is required"
 command -v systemctl >/dev/null || fail "systemctl is required"
 
+# Ensure an interrupted first clone never leaves its short-lived token behind.
+trap 'rm -f /run/ci-runner/github-token' EXIT
+
 # Establish the authenticated checkout before changing any live service.
 if [[ -d "$REPO/.git" ]]; then
   remote="$(runuser -u "$DEPLOY_USER" -- git -C "$REPO" remote get-url origin)"
