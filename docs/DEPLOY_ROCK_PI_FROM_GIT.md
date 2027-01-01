@@ -37,17 +37,43 @@ scp ~/Downloads/YOUR-APP-PRIVATE-KEY.pem \
 
 Do not print the PEM or commit it. The bootstrap script moves it to `/etc/ci-router`, owned by root with mode `0600`. When copying the key manually, use that same destination and ownership.
 
-### 2. Run the one-time GitHub App bootstrap
+### 2. Run the one-command GitHub App bootstrap
 
-Download the `bootstrap-rockpi-github-app.sh` setup script provided with the deployment instructions, copy it to `/tmp` on the ROCK Pi, then run:
+Copy the repository bootstrap script to the ROCK Pi, then run it once with
+`sudo` (it prompts for your password only for this step):
 
 ```bash
-sudo bash /tmp/bootstrap-rockpi-github-app.sh
+scp scripts/bootstrap-rockpi-github-app.sh sebille@192.168.1.34:/tmp/
+ssh -t sebille@192.168.1.34 'sudo bash /tmp/bootstrap-rockpi-github-app.sh'
 ```
 
-The bootstrap writes the App identifiers to a root-only config file, creates the root-owned token-minting and Git askpass helpers, obtains a short-lived installation token, and clones this private repository over HTTPS. The token exists only under `/run/ci-runner` (tmpfs) during the Git operation and is deleted immediately afterwards. The token is never put in the remote URL, Git config, shell arguments or logs.
+The script is idempotent and does everything in one shot:
 
-### 3. Migrate the live services
+1. Moves the App PEM to `/etc/ci-router/github-app.private-key.pem` (root, 0600).
+2. Writes `/etc/ci-router/github-app.env` with App ID `6494691`, Client ID
+   `Iv23liOTxD45emGebP5T`, Installation ID `200154330`.
+3. Installs the root-owned token-minting and Git askpass helpers under
+   `/usr/local/libexec`.
+4. Clones `main` into `/opt/ci-runner` as `sebille` using a short-lived
+   installation token (kept in `/run/ci-runner`, deleted immediately after).
+5. Runs `scripts/migrate-rockpi-to-git.sh`: runs tests, builds the ARM64
+   release binary (one Cargo job), installs the repository-owned systemd units,
+   restarts the services, verifies `/healthz` + `/v1/provider-health` and
+   rolls back the service definitions on failure.
+
+If the PEM is not already on the device, copy it first (hidden from logs):
+
+```bash
+scp ~/Downloads/n0safe-ci-runner-deployer.2027-01-01.private-key.pem \
+  sebille@192.168.1.34:/tmp/ci-runner-github-app.pem
+```
+
+Never print the PEM or commit it.
+
+### 3. Migrate the live services (already run by the bootstrap)
+
+The bootstrap executes this automatically; run it again only after manual
+changes:
 
 ```bash
 sudo bash /opt/ci-runner/scripts/migrate-rockpi-to-git.sh
