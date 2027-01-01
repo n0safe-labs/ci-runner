@@ -52,7 +52,7 @@ Never commit the real key, paste it into chat, or print it in workflow logs.
 
 ## Git-managed deployment
 
-Follow [DEPLOY_ROCK_PI_FROM_GIT.md](DEPLOY_ROCK_PI_FROM_GIT.md) for the one-time protected GitHub-token setup, HTTPS clone and migration.
+Follow [DEPLOY_ROCK_PI_FROM_GIT.md](DEPLOY_ROCK_PI_FROM_GIT.md) for the GitHub App PEM setup, automatic token bootstrap, HTTPS clone and migration.
 
 After the migration, the only routine deployment command is:
 
@@ -78,7 +78,7 @@ Do not run a second copy of the Blacksmith account monitor or install another co
 
 ## GitHub account monitor (preview only)
 
-The GitHub account monitor code exists in this repository but is not yet connected to the live routing decision. A GitHub credential is not yet deployed. The authenticated identity for the GitHub budgets API must be an organization admin or billing manager and have only the required read access. Do not grant write permission. Review the monitor and provider capacity lifecycle before enabling GitHub-hosted runners in strict admission.
+The GitHub account monitor code exists in this repository but is not yet connected to the live routing decision. The GitHub App installation used for repository pulls has only repository Contents read permission; it is not the billing-monitor credential. The authenticated identity for the GitHub budgets API must be an organization admin or billing manager and have only the required read access. Do not grant write permission. Review the monitor and provider capacity lifecycle before enabling GitHub-hosted runners in strict admission.
 
 ## Verify the repository-managed deployment
 
