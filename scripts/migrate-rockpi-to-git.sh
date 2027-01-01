@@ -110,6 +110,7 @@ rollback() {
 }
 trap rollback EXIT
 
+DEPLOY_STARTED=1
 echo "== Install repository-owned systemd units =="
 install -m 0644 "$REPO/systemd/ci-router.service" "$SYSTEMD_DIR/ci-router.service"
 install -m 0644 "$REPO/systemd/ci-router-provider-health.service" "$SYSTEMD_DIR/ci-router-provider-health.service"
