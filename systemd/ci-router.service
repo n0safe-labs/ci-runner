@@ -1,7 +1,7 @@
 [Unit]
 Description=n0safe CI Router
-Wants=network-online.target ci-router-provider-health.service ci-router-blacksmith-account.service
-After=network-online.target local-fs.target ci-router-provider-health.service ci-router-blacksmith-account.service
+Wants=network-online.target ci-router-provider-health.service ci-router-blacksmith-account.service ci-runner-github-account.service
+After=network-online.target local-fs.target ci-router-provider-health.service ci-router-blacksmith-account.service ci-runner-github-account.service
 RequiresMountsFor=/srv/ci-router-data
 
 [Service]

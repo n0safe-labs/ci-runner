@@ -1,34 +1,30 @@
-# Current live state — 2027-01-01
+# Current live state
 
-This file records the state established during setup. Re-check the ROCK Pi before relying on it after changes or reboots.
+Re-check the ROCK Pi before relying on this after changes or reboots.
 
 ## Deployed on rockpi-4bplus
 
-- Rust Axum router is active on `127.0.0.1:8080`.
-- Before the Git-managed migration, its source is `/home/sebille/projects/ci-control-plane` and its binary is `target/release/ci-router`.
-- `ci-router-provider-health.service` monitors public Blacksmith/GitHub service components and writes provider health JSON.
-- `ci-router-blacksmith-account.service` calls Blacksmith MCP `list_spend_limits(group=runners)` every 60 seconds.
-- Blacksmith key file: `/etc/ci-router/blacksmith-mcp.env`; never commit it.
-- Account snapshot: `/srv/ci-router-data/health/blacksmith-account.json`, TTL 180 seconds.
-- The Rust router reads this separate snapshot and requires `organization=n0safe-labs`, provider/group/scope/schema validation, fresh timestamps, `eligible=true`, and `blocked=false` before selecting Blacksmith. It does not trust the manually asserted `account_eligibility` field from the public health snapshot.
-- The router integration deployment passed 18 Rust unit tests, release build, `/healthz`, unauthenticated route HTTP 401, and `/v1/provider-health` check.
-- A Deployer PR #8131 workflow selector test returned `provider=blacksmith`, `runner=blacksmith-2vcpu-ubuntu-2604`, with reason `provider_infrastructure_healthy_and_account_limit_not_blocking`.
+- Rust Axum router on `127.0.0.1:8080` (`ci-router.service`, user `sebille`).
+- `ci-router-provider-health.service`: public Blacksmith/GitHub status monitor.
+- `ci-router-blacksmith-account.service`: Blacksmith MCP runner spend-limit monitor.
+- `cloudflared.service`: Cloudflare Tunnel to `ci-router.sebille.dev`.
+- Persistent data on `/srv/ci-router-data` (ext4 microSD mount): `health/`,
+  `backups/`, `leases.sqlite3` (reservation ledger).
+- Secrets under `/etc/ci-router`: `ci-router.env`, `provider-health.env`,
+  `blacksmith-mcp.env`, `github-app.env`, `github-app.private-key.pem`, and
+  (for the GitHub account monitor) `github-monitor.env` + `github.env`.
 
-## Repository source and deployment status
+## Source of truth
 
-- The live Rust source, Cargo manifest/lockfile, provider monitor scripts and exported systemd configuration have been committed under `router/` in `n0safe-labs/ci-runner`.
-- The repository now includes Git-managed systemd units, a one-time migration script, and a rollback-capable update script. These have not yet been applied to the live ROCK Pi.
-- The ROCK Pi has not yet been switched to `/opt/ci-runner`; until the migration is run, its active services still use the existing paths.
-- The intended routine updater is `sudo bash /opt/ci-runner/scripts/update-rockpi.sh`. It must be run only after the one-time migration.
+`n0safe-labs/ci-runner` main is authoritative: router, monitors, systemd units,
+scripts, config examples, docs and CI. The live checkout is `/opt/ci-runner`
+(installed from Git; GitHub App installation tokens minted on demand, never
+persisted). Routine update: `sudo bash /opt/ci-runner/scripts/update-rockpi.sh`.
 
-## Not yet deployed or integrated
+## Verification status
 
-- GitHub account/budget monitor in the live routing decision.
-- Provider-neutral shared snapshot schema wired into the live Rust router.
-- Atomic workflow capacity leases/reservations and release hooks.
-- Accurate active concurrency measurements for either Blacksmith or GitHub-hosted runners.
-- TanStack Source adapter.
-
-## Existing CI note
-
-During the selector-only rerun, GitHub also re-queued downstream jobs. The selector succeeded. The dependency audit separately failed because `bun audit --audit-level=high` found six high-severity vulnerabilities, including `ws` below 8.23.2. This was not a router failure.
+See the final implementation report for the current commit SHAs and the
+implemented / tested-offline / live-verified breakdown. The router admission,
+atomic reservation, idempotent replay, release/expiry and webhook signature
+paths have offline tests; the GitHub account monitor requires a real org token
+configured on the device to publish live eligibility.
