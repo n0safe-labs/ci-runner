@@ -12,7 +12,7 @@ A self-hosted, provider-neutral admission controller for selecting exactly one C
 - `unknown`, stale, malformed, unauthorized, or unavailable data is never treated as eligible.
 - Account eligibility and execution capacity are separate dimensions.
 - Capacity must be reserved atomically before a provider is selected, otherwise concurrent selector requests can oversubscribe a provider.
-- Credentials stay on the ROCK Pi in root-owned files; they are never committed or placed in workflow outputs.
+- Credentials stay on the ROCK Pi in protected files outside Git; they are never committed or placed in workflow outputs.
 
 ## Providers
 
@@ -51,5 +51,5 @@ After the one-time migration, the live checkout will be `/opt/ci-runner`. Merge 
 sudo bash /opt/ci-runner/scripts/update-rockpi.sh
 ```
 
-The updater fetches and fast-forwards `main`, runs tests, rebuilds the Rust binary, applies repository-owned systemd units, restarts the services, and checks health. A plain `git pull` is not sufficient because the Rust binary and services must also be updated. Credentials under `/etc/ci-router` and runtime state under `/srv/ci-router-data` remain outside the repository.
+The updater fetches and fast-forwards `main`, runs tests, rebuilds the Rust binary, applies repository-owned systemd units, restarts the services, and checks health. A plain `git pull` is not sufficient because the Rust binary and services must also be updated. Provider credentials under `/etc/ci-router`, the Git read token under `/home/sebille/.config/ci-runner/`, and runtime state under `/srv/ci-router-data` remain outside the repository.
 
