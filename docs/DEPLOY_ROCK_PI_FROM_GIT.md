@@ -22,7 +22,7 @@ Use the ROCK Pi shell as user sebille.
 
 Run this on the ROCK Pi:
 
-\`\`\`bash
+```bash
 sudo -u sebille bash -lc '
   set -Eeuo pipefail
   install -d -m 0700 ~/.ssh
@@ -33,24 +33,24 @@ sudo -u sebille bash -lc '
   chmod 0644 ~/.ssh/ci-runner-deploy.pub
   cat ~/.ssh/ci-runner-deploy.pub
 '
-\`\`\`
+```
 
 Copy the displayed public key to GitHub: repository n0safe-labs/ci-runner → Settings → Deploy keys → Add deploy key. Name it ROCK Pi 4B+ read-only. Leave Allow write access unchecked. Do not copy or share the private key.
 
 ### 2. Clone the private repository
 
-\`\`\`bash
+```bash
 sudo install -d -o sebille -g sebille -m 0755 /opt/ci-runner
 sudo -u sebille env GIT_SSH_COMMAND='ssh -i /home/sebille/.ssh/ci-runner-deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new' \
   git clone --branch main --single-branch \
   git@github.com:n0safe-labs/ci-runner.git /opt/ci-runner
-\`\`\`
+```
 
 ### 3. Migrate the live services
 
-\`\`\`bash
+```bash
 sudo bash /opt/ci-runner/scripts/migrate-rockpi-to-git.sh
-\`\`\`
+```
 
 The migration verifies the existing environment files and persistent data mount, runs Python and Rust tests, builds the release binary with one Cargo job, installs the repository-owned service units and checks the router endpoints. It retains all existing credentials and snapshots. On service migration failure, it attempts to restore the previous unit files and drop-in.
 
@@ -58,9 +58,9 @@ The migration verifies the existing environment files and persistent data mount,
 
 After changes are merged into main, run this single command on the ROCK Pi:
 
-\`\`\`bash
+```bash
 sudo bash /opt/ci-runner/scripts/update-rockpi.sh
-\`\`\`
+```
 
 The updater:
 
@@ -75,14 +75,14 @@ A plain git pull is not the deployment operation: it does not rebuild the Rust b
 
 ## Verify the deployed revision
 
-\`\`\`bash
+```bash
 sudo -u sebille git -C /opt/ci-runner rev-parse --short HEAD
 sudo systemctl --no-pager --full status \
   ci-router.service ci-router-provider-health.service \
   ci-router-blacksmith-account.service
 curl --fail --silent http://127.0.0.1:8080/healthz
 curl --fail --silent http://127.0.0.1:8080/v1/provider-health
-\`\`\`
+```
 
 ## Rollback and recovery
 
