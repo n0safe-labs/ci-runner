@@ -29,6 +29,7 @@ A self-hosted, provider-neutral admission controller for selecting exactly one C
 - [ROCK Pi setup and operations](docs/SETUP_ROCK_PI.md)
 - [Git-managed ROCK Pi deployment](docs/DEPLOY_ROCK_PI_FROM_GIT.md)
 - [Credential and security model](docs/SECURITY.md)
+- [GitHub webhook release setup](docs/WEBHOOK_RELEASE_SETUP.md)
 - [Current deployment state](docs/CURRENT_STATE.md)
 - [Implementation roadmap](docs/ROADMAP.md)
 
