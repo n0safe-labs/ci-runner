@@ -1,0 +1,31 @@
+[Unit]
+Description=n0safe CI provider health monitor
+Wants=network-online.target
+After=network-online.target local-fs.target
+RequiresMountsFor=/srv/ci-router-data
+
+[Service]
+Type=simple
+User=sebille
+Group=sebille
+WorkingDirectory=/opt/ci-runner
+EnvironmentFile=/etc/ci-router/provider-health.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/ci-runner/router/ops/provider_health_monitor.py
+Restart=always
+RestartSec=10
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+ReadWritePaths=/srv/ci-router-data
+
+[Install]
+WantedBy=multi-user.target

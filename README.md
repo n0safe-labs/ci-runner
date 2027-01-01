@@ -2,7 +2,7 @@
 
 A self-hosted, provider-neutral admission controller for selecting exactly one CI runner provider per workflow. The ROCK Pi is the control-plane node; provider-specific monitors publish short-lived eligibility snapshots, and the router makes a single decision using infrastructure health, account policy, and capacity reservations.
 
-> **Current status (2027-01-01):** the ROCK Pi already runs the Rust router, the public provider-health monitor, and a working Blacksmith read-only MCP account monitor. The router has been updated to require a fresh Blacksmith account snapshot. This repository is the durable project home and contains the next provider-neutral implementation work. The GitHub account monitor and reservation/capacity layer are not yet deployed to the live router. The repository currently has 29 offline tests covering the provider adapters, normalized admission checks, and concurrent SQLite reservations.
+> **Current status (2027-01-01):** the ROCK Pi runs the Rust router, public provider-health monitor, and Blacksmith read-only MCP account monitor. The exact live Rust source, Cargo files, monitor scripts and service configuration have been exported into this repository under `router/`. The ROCK Pi still runs from its previous source directories until the one-time Git migration is completed. This repository now includes a migration and update workflow; see [Git-managed ROCK Pi deployment](docs/DEPLOY_ROCK_PI_FROM_GIT.md). The GitHub account monitor and reservation/capacity layer are not yet integrated into the live router.
 
 ## Design goals
 
@@ -26,29 +26,30 @@ A self-hosted, provider-neutral admission controller for selecting exactly one C
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Provider monitoring and eligibility](docs/PROVIDERS.md)
-- [ROCK Pi setup](docs/SETUP_ROCK_PI.md)
+- [ROCK Pi setup and operations](docs/SETUP_ROCK_PI.md)
+- [Git-managed ROCK Pi deployment](docs/DEPLOY_ROCK_PI_FROM_GIT.md)
 - [Credential and security model](docs/SECURITY.md)
 - [Current deployment state](docs/CURRENT_STATE.md)
 - [Implementation roadmap](docs/ROADMAP.md)
-- [Create and publish the GitHub repository](docs/GITHUB_REPOSITORY_SETUP.md)
 
 ## Local checks
 
 Python 3.11+ and standard library only:
 
 ```bash
-python3 -m unittest discover -s ops/tests -v  # 29 tests
+python3 -m unittest discover -s ops/tests -v
 python3 -m py_compile ops/providers/*.py ops/*.py
+python3 router/ops/test_provider_health.py
+cargo test --locked --manifest-path router/Cargo.toml
 ```
 
-The Rust router currently deployed on the ROCK Pi remains in `/home/sebille/projects/ci-control-plane`. It will be imported into this repository after a live export, rather than fabricating a full source file from partial excerpts.
+## Repository-managed ROCK Pi deployment
 
-## Publish this repository
-
-The GitHub connector available to this session cannot create a new repository. On the Mac, authenticate GitHub CLI with permission to create repositories in `n0safe-labs`, extract/clone this project, then run:
+After the one-time migration, the live checkout will be `/opt/ci-runner`. Merge changes into `main`, then run this on the ROCK Pi:
 
 ```bash
-./scripts/publish-to-github.sh
+sudo bash /opt/ci-runner/scripts/update-rockpi.sh
 ```
 
-The script creates `n0safe-labs/ci-runner` as a **private** repository if it does not exist, sets `origin`, and pushes `main`.
+The updater fetches and fast-forwards `main`, runs tests, rebuilds the Rust binary, applies repository-owned systemd units, restarts the services, and checks health. A plain `git pull` is not sufficient because the Rust binary and services must also be updated. Credentials under `/etc/ci-router` and runtime state under `/srv/ci-router-data` remain outside the repository.
+
