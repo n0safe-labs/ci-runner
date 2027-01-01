@@ -35,7 +35,7 @@ cat > "$ASKPASS" <<'ASKPASS_EOF'
 set -eu
 TOKEN_FILE=/home/sebille/.config/ci-runner/github-token
 case "${1:-}" in
-  *Username*) printf '%s\\n' 'x-access-token' ;;
+  *Username*) printf '%s\n' 'x-access-token' ;;
   *Password*) exec cat "$TOKEN_FILE" ;;
   *) exit 1 ;;
 esac
