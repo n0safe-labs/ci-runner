@@ -172,8 +172,15 @@ def evaluate_account(budgets: list[dict[str, Any]], usage_items: list[dict[str, 
             # Without a matching usage row we cannot assert that a hard-stop budget
             # remains below its limit. Fail closed rather than inventing $0 usage.
             raise MonitorError("github_actions_budget_usage_not_observable")
-        if observed >= float(amount):
-            blocking.append({"scope": scope, "budget_type": budget.get("budget_type"), "skus": sorted(skus), "observed_month_usd": round(observed, 4), "budget_amount_usd": float(amount)})
+        # A $0 hard-stop budget only forbids *paid* usage; included plan
+        # allowance still runs. Usage is read from netAmount (billed amount
+        # after included-usage discounts), so 0 paid with a $0 budget is fine
+        # and only actual paid spend blocks. A positive budget blocks once the
+        # observed paid amount reaches it.
+        limit = float(amount)
+        exceeded = observed > 0 if limit == 0 else observed >= limit
+        if exceeded:
+            blocking.append({"scope": scope, "budget_type": budget.get("budget_type"), "skus": sorted(skus), "observed_month_usd": round(observed, 4), "budget_amount_usd": limit})
 
     return {
         "status": "blocked" if blocking else "eligible",

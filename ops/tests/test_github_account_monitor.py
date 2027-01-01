@@ -16,6 +16,22 @@ class GitHubMonitorTests(unittest.TestCase):
         result = evaluate_account(budgets, usage)
         self.assertEqual(result["status"], "blocked")
 
+    def test_zero_budget_does_not_block_when_no_paid_usage(self):
+        budgets = [{"budget_type":"ProductPricing","budget_product_skus":["actions"],"budget_scope":"organization","budget_amount":0,"prevent_further_usage":True}]
+        usage = [
+            {"product":"Actions","sku":"actions_linux","grossAmount":7.686,"discountAmount":7.686,"netAmount":0.0},
+            {"product":"Actions","sku":"actions_macos","grossAmount":1.922,"discountAmount":1.922,"netAmount":0.0},
+        ]
+        result = evaluate_account(budgets, usage)
+        self.assertEqual(result["status"], "eligible")
+        self.assertFalse(result["blocking"])
+
+    def test_zero_budget_blocks_once_paid_usage_is_incurred(self):
+        budgets = [{"budget_type":"ProductPricing","budget_product_skus":["actions"],"budget_scope":"organization","budget_amount":0,"prevent_further_usage":True}]
+        usage = [{"product":"Actions","sku":"actions_linux","grossAmount":12.1,"discountAmount":12.0,"netAmount":0.1}]
+        result = evaluate_account(budgets, usage)
+        self.assertEqual(result["status"], "blocked")
+
     def test_hard_stop_budget_under_cap_is_not_blocked(self):
         budgets = [{"budget_type":"SkuPricing","budget_product_skus":["actions_linux"],"budget_scope":"organization","budget_amount":10,"prevent_further_usage":True}]
         usage = [{"product":"Actions","sku":"actions_linux","netAmount":4.5}]

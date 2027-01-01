@@ -40,6 +40,9 @@ publish snapshots and in the mapping of provider -> runner label.
 - `ops/providers/github_account_monitor.py` polls the org billing budgets and
   usage summary APIs for Actions SKUs. Only budgets with
   `prevent_further_usage=true` block; notification-only budgets never block.
+  A `$0` hard-stop budget only forbids paid usage: usage is read from billed
+  `netAmount`, so included plan allowance (`netAmount=0`) remains eligible and
+  the budget blocks only once real paid spend is incurred.
   Missing usage for a hard-stop budget fails closed (`unknown`). Repository- or
   enterprise-scoped hard-stop budgets also fail closed until admission has that
   context. Credential: read-only `/etc/ci-router/github.env`
