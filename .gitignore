@@ -1,0 +1,14 @@
+.env
+*.env
+*.pem
+*.key
+*.token
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+target/
+.DS_Store
+*.sqlite3
+*.db
+*.json.tmp

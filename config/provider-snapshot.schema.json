@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/n0safe-labs/ci-runner/blob/main/config/provider-snapshot.schema.json",
+  "title": "CI runner provider snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "provider", "organization", "observed_at_unix", "expires_at_unix", "infrastructure", "account", "capacity"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "provider": {"type": "string", "minLength": 1},
+    "organization": {"const": "n0safe-labs"},
+    "observed_at_unix": {"type": "integer", "minimum": 1},
+    "expires_at_unix": {"type": "integer", "minimum": 1},
+    "infrastructure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "source"],
+      "properties": {
+        "status": {"enum": ["healthy", "degraded", "down", "unknown"]},
+        "source": {"type": "string"}
+      }
+    },
+    "account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "blocking", "reason"],
+      "properties": {
+        "status": {"enum": ["eligible", "blocked", "unknown"]},
+        "blocking": {"type": ["boolean", "null"]},
+        "reason": {"type": "string"},
+        "evidence": {"type": "object"}
+      }
+    },
+    "capacity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "limit", "reserved", "available", "source"],
+      "properties": {
+        "status": {"enum": ["known", "configured", "unknown"]},
+        "limit": {"type": ["integer", "null"], "minimum": 0},
+        "reserved": {"type": ["integer", "null"], "minimum": 0},
+        "available": {"type": ["integer", "null"], "minimum": 0},
+        "source": {"type": "string"}
+      }
+    }
+  }
+}
