@@ -11,27 +11,33 @@ fi
 DEPLOY_USER=sebille
 DEPLOY_HOME="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)"
 REPO=/opt/ci-runner
-SSH_KEY="$DEPLOY_HOME/.ssh/ci-runner-deploy"
-EXPECTED_REMOTE=git@github.com:n0safe-labs/ci-runner.git
+TOKEN_FILE="$DEPLOY_HOME/.config/ci-runner/github-token"
+ASKPASS=/usr/local/libexec/ci-runner-git-askpass
+EXPECTED_REMOTE=https://github.com/n0safe-labs/ci-runner.git
 SYSTEMD_DIR=/etc/systemd/system
 DROPIN="$SYSTEMD_DIR/ci-router.service.d/control-plane.conf"
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 [[ -d "$REPO/.git" ]] || fail "$REPO is not a Git checkout; run the one-time migration first"
-[[ -s "$SSH_KEY" ]] || fail "Missing $SSH_KEY"
+[[ -r "$TOKEN_FILE" ]] || fail "Missing/unreadable $TOKEN_FILE"
+runuser -u "$DEPLOY_USER" -- test -r "$TOKEN_FILE" || fail "$DEPLOY_USER cannot read $TOKEN_FILE"
+[[ -x "$ASKPASS" ]] || fail "Missing GitHub askpass helper; run the one-time migration first"
 mountpoint -q /srv/ci-router-data || fail "/srv/ci-router-data is not mounted"
 command -v runuser >/dev/null || fail "runuser is required"
 
-SSH_COMMAND="ssh -i $SSH_KEY -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
 as_deploy_user() {
   runuser -u "$DEPLOY_USER" -- env \
     HOME="$DEPLOY_HOME" \
     USER="$DEPLOY_USER" \
     LOGNAME="$DEPLOY_USER" \
     PATH="$DEPLOY_HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
-    GIT_SSH_COMMAND="$SSH_COMMAND" \
+    GIT_ASKPASS="$ASKPASS" \
+    GIT_TERMINAL_PROMPT=0 \
     "$@"
+}
+git_auth() {
+  as_deploy_user git -c credential.helper= "$@"
 }
 
 remote="$(as_deploy_user git -C "$REPO" remote get-url origin)"
@@ -42,7 +48,7 @@ clean="$(as_deploy_user git -C "$REPO" status --porcelain)"
 [[ -z "$clean" ]] || fail "Working tree is not clean; back up local changes before updating"
 
 OLD_SHA="$(as_deploy_user git -C "$REPO" rev-parse HEAD)"
-as_deploy_user git -C "$REPO" fetch origin main
+git_auth -C "$REPO" fetch origin main
 as_deploy_user git -C "$REPO" merge --ff-only origin/main
 NEW_SHA="$(as_deploy_user git -C "$REPO" rev-parse HEAD)"
 
