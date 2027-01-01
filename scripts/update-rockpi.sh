@@ -124,6 +124,12 @@ as_deploy_user bash -c '
   CARGO_BUILD_JOBS=1 nice -n 10 ionice -c 2 -n 7 cargo build --release --locked --manifest-path router/Cargo.toml
 ' bash "$REPO"
 
+ROUTER_GROUP="$(id -gn "$DEPLOY_USER")"
+if [[ -d /srv/ci-router-data/health ]]; then
+  chown "root:$ROUTER_GROUP" /srv/ci-router-data/health
+  chmod 0770 /srv/ci-router-data/health
+fi
+
 install -m 0644 "$REPO/systemd/ci-router.service" "$SYSTEMD_DIR/ci-router.service"
 install -m 0644 "$REPO/systemd/ci-router-provider-health.service" "$SYSTEMD_DIR/ci-router-provider-health.service"
 install -m 0644 "$REPO/systemd/ci-router-blacksmith-account.service" "$SYSTEMD_DIR/ci-router-blacksmith-account.service"

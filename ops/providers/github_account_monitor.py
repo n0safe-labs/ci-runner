@@ -208,7 +208,15 @@ def write_state(account: dict[str, Any], error: str | None = None) -> dict[str, 
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = STATE_FILE.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.chmod(tmp, 0o600)
+    # Snapshot contains policy/usage metadata only; the router user must be able
+    # to read it. Root-only files would make every GitHub account check unknown.
+    os.chmod(tmp, 0o640)
+    group_name = os.environ.get("CI_RUNNER_GITHUB_STATE_GROUP", "sebille")
+    try:
+        import grp
+        os.chown(tmp, 0, grp.getgrnam(group_name).gr_gid)
+    except KeyError:
+        pass
     os.replace(tmp, STATE_FILE)
     return state
 

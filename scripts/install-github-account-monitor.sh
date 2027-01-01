@@ -8,9 +8,15 @@ if [[ ${EUID} -ne 0 ]]; then exec sudo -E bash "$0" "$@"; fi
 command -v python3 >/dev/null
 command -v systemctl >/dev/null
 
+ROUTER_USER="$(systemctl show -p User --value ci-router.service 2>/dev/null || true)"
+ROUTER_USER="${ROUTER_USER:-sebille}"
+ROUTER_GROUP="$(id -gn "$ROUTER_USER")"
+
 install -d -o root -g root -m 0700 /etc/ci-runner
 install -d -o root -g root -m 0755 /usr/local/lib/ci-runner
-install -d -o root -g root -m 0750 /srv/ci-router-data/health
+# Group-writable so the router-user health monitor and root account monitors
+# can all write their snapshots into the shared health dir.
+install -d -o root -g "$ROUTER_GROUP" -m 0770 /srv/ci-router-data/health
 
 if [[ ! -s "$TOKEN_FILE" ]]; then
   cat <<'INFO'
@@ -38,9 +44,10 @@ install -o root -g root -m 0755 "$ROOT/ops/providers/github_account_monitor.py" 
 install -o root -g root -m 0644 "$ROOT/systemd/ci-runner-github-account.service" /etc/systemd/system/ci-runner-github-account.service
 
 if [[ ! -f /etc/ci-runner/github-monitor.env ]]; then
-  cat > /etc/ci-runner/github-monitor.env <<'ENV'
+  cat > /etc/ci-runner/github-monitor.env <<ENV
 CI_RUNNER_GITHUB_ORG=n0safe-labs
 CI_RUNNER_GITHUB_STATE_FILE=/srv/ci-router-data/health/github-account.json
+CI_RUNNER_GITHUB_STATE_GROUP=$ROUTER_GROUP
 CI_RUNNER_GITHUB_POLL_SECONDS=60
 CI_RUNNER_GITHUB_TTL_SECONDS=180
 CI_RUNNER_GITHUB_TIMEOUT_SECONDS=15

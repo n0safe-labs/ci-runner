@@ -139,6 +139,14 @@ rollback() {
 trap rollback EXIT
 
 DEPLOY_STARTED=1
+ROUTER_GROUP="$(id -gn "$DEPLOY_USER")"
+# Provider-health runs as the router user and writes providers.json into the
+# shared health dir; keep it group-writable for root and router users.
+if [[ -d /srv/ci-router-data/health ]]; then
+  chown "root:$ROUTER_GROUP" /srv/ci-router-data/health
+  chmod 0770 /srv/ci-router-data/health
+fi
+
 echo "== Install repository-owned systemd units =="
 install -m 0644 "$REPO/systemd/ci-router.service" "$SYSTEMD_DIR/ci-router.service"
 install -m 0644 "$REPO/systemd/ci-router-provider-health.service" "$SYSTEMD_DIR/ci-router-provider-health.service"

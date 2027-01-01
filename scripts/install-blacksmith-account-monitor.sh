@@ -24,7 +24,7 @@ getent group "$ROUTER_GROUP" >/dev/null || { echo "Unknown router group: $ROUTER
 
 install -d -o root -g root -m 0700 /etc/ci-runner
 install -d -o root -g root -m 0755 /usr/local/lib/ci-runner
-install -d -o root -g "$ROUTER_GROUP" -m 0750 /srv/ci-router-data/health
+install -d -o root -g "$ROUTER_GROUP" -m 0770 /srv/ci-router-data/health
 
 if [[ ! -s "$TOKEN_FILE" ]]; then
   cat <<'INFO'
