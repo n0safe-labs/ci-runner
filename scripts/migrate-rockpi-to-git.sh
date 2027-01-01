@@ -12,13 +12,15 @@ fi
 DEPLOY_USER=sebille
 DEPLOY_HOME="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)"
 REPO=/opt/ci-runner
-SSH_KEY="$DEPLOY_HOME/.ssh/ci-runner-deploy"
-EXPECTED_REMOTE=git@github.com:n0safe-labs/ci-runner.git
+TOKEN_FILE="$DEPLOY_HOME/.config/ci-runner/github-token"
+ASKPASS=/usr/local/libexec/ci-runner-git-askpass
+EXPECTED_REMOTE=https://github.com/n0safe-labs/ci-runner.git
 SYSTEMD_DIR=/etc/systemd/system
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 [[ -n "$DEPLOY_HOME" && -d "$DEPLOY_HOME" ]] || fail "Could not resolve home directory for $DEPLOY_USER"
-[[ -s "$SSH_KEY" ]] || fail "Missing $SSH_KEY. Create and register the read-only GitHub deploy key first."
+[[ -r "$TOKEN_FILE" ]] || fail "Missing/unreadable $TOKEN_FILE. Store your GitHub read token there first."
+runuser -u "$DEPLOY_USER" -- test -r "$TOKEN_FILE" || fail "$DEPLOY_USER cannot read $TOKEN_FILE"
 [[ -r /etc/ci-router/ci-router.env ]] || fail "Missing/unreadable /etc/ci-router/ci-router.env"
 [[ -r /etc/ci-router/provider-health.env ]] || fail "Missing/unreadable /etc/ci-router/provider-health.env"
 [[ -r /etc/ci-router/blacksmith-mcp.env ]] || fail "Missing/unreadable /etc/ci-router/blacksmith-mcp.env"
@@ -27,15 +29,32 @@ command -v runuser >/dev/null || fail "runuser is required"
 command -v git >/dev/null || fail "git is required"
 command -v systemctl >/dev/null || fail "systemctl is required"
 
-SSH_COMMAND="ssh -i $SSH_KEY -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+install -d -o root -g root -m 0755 /usr/local/libexec
+cat > "$ASKPASS" <<'ASKPASS_EOF'
+#!/bin/sh
+set -eu
+TOKEN_FILE=/home/sebille/.config/ci-runner/github-token
+case "${1:-}" in
+  *Username*) printf '%s\\n' 'x-access-token' ;;
+  *Password*) exec cat "$TOKEN_FILE" ;;
+  *) exit 1 ;;
+esac
+ASKPASS_EOF
+chown root:root "$ASKPASS"
+chmod 0755 "$ASKPASS"
+
 as_deploy_user() {
   runuser -u "$DEPLOY_USER" -- env \
     HOME="$DEPLOY_HOME" \
     USER="$DEPLOY_USER" \
     LOGNAME="$DEPLOY_USER" \
     PATH="$DEPLOY_HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
-    GIT_SSH_COMMAND="$SSH_COMMAND" \
+    GIT_ASKPASS="$ASKPASS" \
+    GIT_TERMINAL_PROMPT=0 \
     "$@"
+}
+git_auth() {
+  as_deploy_user git -c credential.helper= "$@"
 }
 
 if [[ -d "$REPO/.git" ]]; then
@@ -43,14 +62,14 @@ if [[ -d "$REPO/.git" ]]; then
   [[ "$remote" == "$EXPECTED_REMOTE" ]] || fail "$REPO already exists but origin is $remote"
   clean="$(as_deploy_user git -C "$REPO" status --porcelain)"
   [[ -z "$clean" ]] || fail "$REPO has local modifications; back them up before migration"
-  as_deploy_user git -C "$REPO" fetch origin main
+  git_auth -C "$REPO" fetch origin main
   as_deploy_user git -C "$REPO" merge --ff-only origin/main
 else
   if [[ -e "$REPO" ]] && [[ -n "$(find "$REPO" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
     fail "$REPO exists and is not an empty Git checkout; move it aside before migration"
   fi
   install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" -m 0755 "$REPO"
-  as_deploy_user git clone --branch main --single-branch "$EXPECTED_REMOTE" "$REPO"
+  git_auth clone --branch main --single-branch "$EXPECTED_REMOTE" "$REPO"
 fi
 
 echo "== Run repository tests and build the release binary =="
