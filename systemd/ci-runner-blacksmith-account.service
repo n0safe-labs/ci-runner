@@ -9,7 +9,7 @@ RequiresMountsFor=/srv/ci-router-data
 Type=simple
 User=root
 Group=root
-ExecStart=/usr/bin/python3 /usr/local/lib/ci-runner/blacksmith_account_monitor.py --state-group sebille
+ExecStart=/usr/bin/python3 /usr/local/lib/ci-runner/blacksmith_account_monitor.py --state-group __ROUTER_GROUP__
 Restart=always
 RestartSec=10
 TimeoutStopSec=10
@@ -25,7 +25,7 @@ LockPersonality=true
 MemoryDenyWriteExecute=true
 RestrictSUIDSGID=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-ReadOnlyPaths=/etc/ci-runner/blacksmith-mcp.env
+ReadOnlyPaths=/etc/ci-runner/blacksmith.env
 ReadWritePaths=/srv/ci-router-data/health
 
 [Install]

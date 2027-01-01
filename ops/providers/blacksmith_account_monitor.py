@@ -16,7 +16,7 @@ from pathlib import Path
 
 MCP_URL = os.environ.get("CI_RUNNER_BLACKSMITH_MCP_URL", "https://mcp.blacksmith.sh/mcp")
 EXPECTED_ORG = os.environ.get("CI_RUNNER_BLACKSMITH_ORG", "n0safe-labs")
-KEY_FILE = Path(os.environ.get("CI_RUNNER_BLACKSMITH_TOKEN_FILE", "/etc/ci-router/blacksmith-mcp.env"))
+KEY_FILE = Path(os.environ.get("CI_RUNNER_BLACKSMITH_TOKEN_FILE", "/etc/ci-runner/blacksmith.env"))
 STATE_FILE = Path(os.environ.get("CI_RUNNER_BLACKSMITH_STATE_FILE", "/srv/ci-router-data/health/blacksmith-account.json"))
 POLL_SECONDS = max(15, int(os.environ.get("CI_RUNNER_BLACKSMITH_POLL_SECONDS", "60")))
 TTL_SECONDS = max(30, int(os.environ.get("CI_RUNNER_BLACKSMITH_TTL_SECONDS", "180")))

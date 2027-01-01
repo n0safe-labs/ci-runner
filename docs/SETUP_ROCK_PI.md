@@ -43,7 +43,9 @@ sudo cat /srv/ci-router-data/health/blacksmith-account.json
 
 ## Blacksmith read-only credential
 
-Create a dedicated read-only, expiring MCP key for `n0safe-labs`. Store it in `/etc/ci-router/blacksmith-mcp.env` as:
+The currently deployed legacy service uses `/etc/ci-router/blacksmith-mcp.env`. A fresh repository-managed installation uses `/etc/ci-runner/blacksmith.env`. Both files must contain the same variable name, be root-owned, and use mode `0600`.
+
+Create a dedicated read-only, expiring MCP key for `n0safe-labs`. The repository-managed installer prompts for it with hidden input. The current legacy file format is:
 
 ```dotenv
 CI_ROUTER_BLACKSMITH_MCP_TOKEN=REPLACE_ON_DEVICE_ONLY
@@ -60,31 +62,19 @@ Never put the real key in this repository, GitHub Actions logs, or chat messages
 
 ## GitHub read-only credential (not yet deployed)
 
-Create a fine-grained PAT or GitHub App installation token with access to organization `n0safe-labs` and organization `Administration: read`. The authenticated identity must be an organization admin or billing manager for the billing budget endpoint. It must not have Administration write permission. Keep the token root-owned on the ROCK Pi.
+Create a fine-grained PAT or GitHub App installation token with access to organization `n0safe-labs` and organization `Administration: read`. The authenticated identity must be an organization admin or billing manager for the billing budget endpoint. It must not have Administration write permission. The installer prompts for the token with hidden input and stores it root-only; never paste it into chat.
+
+## Install the GitHub account monitor (preview only)
+
+From the cloned repository on the ROCK Pi:
 
 ```bash
-sudo install -d -o root -g root -m 0700 /etc/ci-runner
-sudo install -o root -g root -m 0600 /dev/null /etc/ci-runner/github.env
-sudo sh -c 'umask 077; printf "%s\\n" "CI_RUNNER_GITHUB_TOKEN=REPLACE_ON_DEVICE_ONLY" > /etc/ci-runner/github.env'
-sudo chmod 0600 /etc/ci-runner/github.env
+sudo bash scripts/install-github-account-monitor.sh
 ```
 
-Replace the placeholder locally using a secure secret-management process; do not paste it into chat or a shell command that will be recorded in history.
+This installs `ci-runner-github-account.service`, polls the organization budgets and monthly Actions usage, and writes `/srv/ci-router-data/health/github-account.json`. It does not change or restart the Rust router. Review `account_status` and the evidence before integrating it into routing. A provider with an `unknown` state is not eligible.
 
-## GitHub monitor preview
-
-From the cloned repository:
-
-```bash
-sudo install -o root -g root -m 0755 ops/providers/github_account_monitor.py /usr/local/lib/ci-runner/github_account_monitor.py
-sudo install -o root -g root -m 0644 systemd/ci-runner-github-account.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now ci-runner-github-account.service
-sudo systemctl --no-pager --full status ci-runner-github-account.service
-sudo cat /srv/ci-router-data/health/github-account.json
-```
-
-This produces an account snapshot only. It does **not** edit the live Rust router or claim to measure active job slots. Do not enable the GitHub provider in strict admission until capacity reservations and the route contract are integrated and tested.
+This produces an account snapshot only. It does **not** measure live job slots or edit the live Rust router. Do not enable the GitHub provider in strict admission until the capacity reservation lifecycle is integrated and tested.
 
 ## Rust builds on this board
 
@@ -97,7 +87,35 @@ CARGO_BUILD_JOBS=1 nice -n 10 ionice -c 2 -n 7 cargo build --release
 
 ## Import live source into this repository
 
-The Rust source must be copied from the device after verifying the backup and Git history. Use `scripts/import-live-router.sh` from the repository root; it copies only source and unit files, never environment files or credentials. Review the diff before committing.
+After the private repository has been published, clone it on the ROCK Pi and import the active source:
+
+```bash
+mkdir -p /home/sebille/projects
+cd /home/sebille/projects
+git clone git@github.com:n0safe-labs/ci-runner.git
+cd /home/sebille/projects/ci-runner
+./scripts/import-live-router.sh
+git diff --stat
+git diff --check
+```
+
+The importer copies the live Rust source, Cargo manifest/lockfile, provider monitor code, and systemd unit/drop-in definitions. It does **not** copy `/etc/ci-router/*.env`, API keys, OIDC configuration values, or any secret values. Review the import and then commit/push it:
+
+```bash
+git add router
+git commit -m "chore: import deployed ROCK Pi router source"
+git push
+```
+
+## Install the repository-managed Blacksmith monitor
+
+For a fresh deployment, run:
+
+```bash
+sudo bash scripts/install-blacksmith-account-monitor.sh
+```
+
+The installer detects the router service account, prompts for a read-only expiring MCP key if needed, installs the monitor and service, validates the first snapshot, and does not restart the router. It refuses to run while the legacy `ci-router-blacksmith-account.service` is active, preventing two monitor processes from racing to write the same snapshot. Migrate deliberately before using it on the already-configured ROCK Pi.
 
 ## GitHub permissions
 
