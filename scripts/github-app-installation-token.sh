@@ -45,11 +45,9 @@ signature="$(printf '%s' "$unsigned" | openssl dgst -sha256 -sign "$PRIVATE_KEY"
 jwt="${unsigned}.${signature}"
 
 response="$(
-  curl --fail --silent --show-error --request POST \
-    --header 'Accept: application/vnd.github+json' \
-    --header "Authorization: Bearer $jwt" \
-    --header 'X-GitHub-Api-Version: 2022-11-28' \
-    "https://api.github.com/app/installations/${CI_RUNNER_GITHUB_INSTALLATION_ID}/access_tokens"
+  printf 'url = "https://api.github.com/app/installations/%s/access_tokens"\nrequest = "POST"\nheader = "Accept: application/vnd.github+json"\nheader = "Authorization: Bearer %s"\nheader = "X-GitHub-Api-Version: 2022-11-28"\nconnect-timeout = 10\nmax-time = 30\n' \
+    "$CI_RUNNER_GITHUB_INSTALLATION_ID" "$jwt" |
+    curl --config - --fail --silent --show-error
 )"
 
 printf '%s' "$response" | python3 -c '
