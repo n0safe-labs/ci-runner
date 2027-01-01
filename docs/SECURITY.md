@@ -3,7 +3,7 @@
 - Use dedicated read-only credentials for all account monitors.
 - Blacksmith: read-only, expiring MCP key scoped to `n0safe-labs`.
 - GitHub: fine-grained PAT or GitHub App token with organization `Administration: read` only; no write permissions.
-- Credentials live under `/etc`, root-owned, mode `0600`; never in the Git repository, generated artifacts, snapshot JSON, command output, or workflow output.
+- Provider credentials live under `/etc/ci-router`, root-owned, mode `0600`. The Git read token is stored separately at `/home/sebille/.config/ci-runner/github-token`, owned by `sebille`, mode `0600`; never place credentials in the Git repository, generated artifacts, snapshot JSON, command output, or workflow output.
 - Snapshots contain policy/usage metadata only; redact spend if it is not operationally necessary.
 - Provider monitors run with a systemd sandbox, bounded network access, restart policy, and a short timeout.
 - Snapshot writers use atomic replace. Consumers validate schema, org, provider, timestamps and expiry on every request.

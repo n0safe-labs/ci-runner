@@ -52,7 +52,7 @@ Never commit the real key, paste it into chat, or print it in workflow logs.
 
 ## Git-managed deployment
 
-Follow [DEPLOY_ROCK_PI_FROM_GIT.md](DEPLOY_ROCK_PI_FROM_GIT.md) for the one-time read-only deploy-key setup, clone and migration.
+Follow [DEPLOY_ROCK_PI_FROM_GIT.md](DEPLOY_ROCK_PI_FROM_GIT.md) for the one-time protected GitHub-token setup, HTTPS clone and migration.
 
 After the migration, the only routine deployment command is:
 
