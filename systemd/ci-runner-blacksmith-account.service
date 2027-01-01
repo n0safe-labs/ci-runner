@@ -25,7 +25,7 @@ LockPersonality=true
 MemoryDenyWriteExecute=true
 RestrictSUIDSGID=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-ReadOnlyPaths=/etc/ci-runner/blacksmith.env
+ReadOnlyPaths=/etc/ci-router/blacksmith.env
 ReadWritePaths=/srv/ci-router-data/health
 
 [Install]

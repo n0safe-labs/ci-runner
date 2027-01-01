@@ -20,7 +20,7 @@ from typing import Any
 ORG = os.environ.get("CI_RUNNER_GITHUB_ORG", "n0safe-labs")
 API_URL = os.environ.get("CI_RUNNER_GITHUB_API_URL", "https://api.github.com").rstrip("/")
 API_VERSION = os.environ.get("CI_RUNNER_GITHUB_API_VERSION", "2026-03-10")
-TOKEN_FILE = Path(os.environ.get("CI_RUNNER_GITHUB_TOKEN_FILE", "/etc/ci-runner/github.env"))
+TOKEN_FILE = Path(os.environ.get("CI_RUNNER_GITHUB_TOKEN_FILE", "/etc/ci-router/github.env"))
 STATE_FILE = Path(os.environ.get("CI_RUNNER_GITHUB_STATE_FILE", "/srv/ci-router-data/health/github-account.json"))
 TIMEOUT = int(os.environ.get("CI_RUNNER_GITHUB_TIMEOUT_SECONDS", "15"))
 TTL = int(os.environ.get("CI_RUNNER_GITHUB_TTL_SECONDS", "180"))
