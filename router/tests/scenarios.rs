@@ -81,13 +81,12 @@ fn github_account(at: u64, status: &str, eligible: bool, blocked: bool) -> Value
 }
 
 fn temp_store() -> Arc<LeaseStore> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
         "ci-router-scenario-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
+        COUNTER.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir_all(&dir).unwrap();
     Arc::new(LeaseStore::open(dir.join("leases.sqlite3").to_str().unwrap()).unwrap())
