@@ -11,6 +11,10 @@ fi
 CONFIG=/etc/ci-router/github-app.env
 PRIVATE_KEY=/etc/ci-router/github-app.private-key.pem
 
+command -v openssl >/dev/null || { echo "openssl is required" >&2; exit 1; }
+command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
+command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
+
 [[ -r "$CONFIG" ]] || { echo "Missing $CONFIG" >&2; exit 1; }
 [[ -r "$PRIVATE_KEY" ]] || { echo "Missing $PRIVATE_KEY" >&2; exit 1; }
 
