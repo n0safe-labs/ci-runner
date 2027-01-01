@@ -1,41 +1,83 @@
-# Provider account and capacity monitoring
+# Provider adapters and monitoring
+
+Every provider is evaluated through the same provider-neutral admission
+pipeline. Provider-specific behavior lives only in adapters/monitors that
+publish snapshots and in the mapping of provider -> runner label.
+
+## Snapshot contract
+
+- Infrastructure (public status): `/srv/ci-router-data/health/providers.json`
+  schema_version 2, `generated_at`, `providers.<id>.{status,runner,checked_at,reason}`.
+- Account/eligibility: one JSON file per provider under
+  `/srv/ci-router-data/health/`, schema_version 1, including `provider`,
+  `organization=n0safe-labs`, `observed_at_unix`, `expires_at_unix`,
+  `ttl_seconds`, `account_status` (`eligible|blocked|unknown`), `eligible`,
+  `blocked`, `reason`, and optional `evidence`.
+- Both must be fresh (within `CI_ROUTER_PROVIDER_HEALTH_MAX_AGE_SECONDS` /
+  `CI_ROUTER_ACCOUNT_MAX_AGE_SECONDS`) and unexpired. Any failure writes
+  `unknown`; it never carries a previous positive state forward.
 
 ## Blacksmith
 
-The deployed ROCK Pi account monitor uses the official MCP endpoint `https://mcp.blacksmith.sh/mcp`, read-only authentication, and `list_spend_limits` with `group=runners`. It confirms `org=n0safe-labs`, exactly one organization-scoped runner limit, the limit action (`block` or `notify`), enforcement, and every usage subject's `blocked` boolean. A blocking limit with any blocked subject disqualifies Blacksmith. Notify-only limits do not.
-
-The current state file is `/srv/ci-router-data/health/blacksmith-account.json`; the service is `ci-router-blacksmith-account.service`; the token is `/etc/ci-router/blacksmith-mcp.env`. Current monitor cadence is 60 seconds with a 180-second TTL.
-
-**Not covered yet:** vendor-side suspension/payment status if not exposed by MCP, live runner queue/concurrency headroom, runner-type availability, and job-provisioning latency. Do not equate public status green with available slots.
+- `router/ops/provider_health_monitor.py` classifies the incident.io status
+  page into healthy/degraded/blocked/unknown.
+- `router/ops/blacksmith_account_monitor.py` polls read-only MCP
+  `list_spend_limits(group=runners)` (token in `/etc/ci-router/blacksmith-mcp.env`),
+  requires org `n0safe-labs`, exactly one org-scoped runner limit, and checks
+  the limit action (`block`/`notify`) and every usage subject's `blocked` flag.
+  Enforced `block` with any blocked subject -> `blocked`; notify-only or
+  unblocked -> `eligible`; schema/API errors -> `unknown`.
+- Selected only when health is `healthy`, account snapshot is fresh and
+  `eligible`, Capacity is reserved. Runner: `blacksmith-2vcpu-ubuntu-2604` for
+  profile `linux-2cpu`.
+- Not exposed: live vendor queue/concurrency headroom. Capacity uses the local
+  reservation ledger and `CI_ROUTER_BLACKSMITH_CONCURRENCY_LIMIT`.
 
 ## GitHub-hosted
 
-The monitor in `ops/providers/github_account_monitor.py` uses read-only GitHub REST endpoints:
+- `router/ops/provider_health_monitor.py` checks GitHub status components
+  (Actions + API Requests).
+- `ops/providers/github_account_monitor.py` polls the org billing budgets and
+  usage summary APIs for Actions SKUs. Only budgets with
+  `prevent_further_usage=true` block; notification-only budgets never block.
+  Missing usage for a hard-stop budget fails closed (`unknown`). Repository- or
+  enterprise-scoped hard-stop budgets also fail closed until admission has that
+  context. Credential: read-only `/etc/ci-router/github.env`
+  (`CI_RUNNER_GITHUB_TOKEN`, org admin or billing manager `Administration: read`).
+- GitHub does not publish a real-time free-slot API for standard hosted
+  runners. Capacity is therefore conservative: the local reservation ledger with
+  `CI_ROUTER_GITHUB_CONCURRENCY_LIMIT` (a configured, conservative ceiling, not
+  the plan maximum). Do not assume the plan concurrency equals free capacity.
+- Runner: `ubuntu-latest`.
 
-- `GET /organizations/{org}/settings/billing/budgets` — requires org admin or billing manager and fine-grained token or GitHub App token with organization `Administration: read`.
-- `GET /organizations/{org}/settings/billing/usage/summary?year=YYYY&month=MM` — enhanced billing platform usage summary, currently documented as public preview; it also requires organization `Administration: read`.
-- Optional `GET /orgs/{org}/actions/hosted-runners/limits` — reports hosted-runner public-IP limits. It is **not** used as a standard job-concurrency counter.
+## TanStack Source (future)
 
-The adapter inspects only budgets that cover the Actions product/SKUs and have `prevent_further_usage=true`. Notification-only budgets do not block dispatch. It compares current-month Actions SKU usage against matching budget amounts as an early warning/block signal. Because the budget GET schema does not expose a canonical remaining amount/reset timestamp and usage summary is month-indexed, the monitor labels the evaluation as an observed-month comparison and fails closed if needed data is unavailable. Billing-cycle alignment and payment/billing-account standing are not inferred.
+Not integrated: access is pending. Do not invent an API.
 
-### GitHub concurrency reality
+Adapter contract to add a provider:
 
-GitHub's published standard hosted concurrency ceilings vary by plan (Free 20, Pro 40, Team 60, Enterprise 500 in the current Actions limits documentation). These are plan-level ceilings, not a live `free_slots` API. The org hosted-runner limits endpoint returns `public_ips.current_usage` and `public_ips.maximum`, which are unrelated to standard runner concurrency. The monitor therefore does not fabricate current headroom. The operator must configure the verified standard concurrency limit, and the router must eventually count/reserve this platform's selected workflow slots atomically.
+1. Publish a health record in `providers.json` under the provider id with its
+   `runner` label and `status`.
+2. Publish an account snapshot following the account schema (observed/expires,
+   eligible/blocked/unknown, reason, evidence).
+3. Add a provider id to `SUPPORTED_PROVIDERS` and its runner mapping in
+   `router/src/providers.rs` (`supported_runner`) and `settings.rs`
+   (`concurrency_limit`, `account_file`).
+4. Add `CI_ROUTER_<PROVIDER>_CONCURRENCY_LIMIT` and
+   `CI_ROUTER_<PROVIDER>_ACCOUNT_FILE` in `config/ci-router.env.example`.
+5. Add the provider to `CI_ROUTER_PROVIDER_PRIORITY`; add a systemd monitor
+   unit and an install script if it needs a new monitor.
+6. Add router scenario tests and a workflow label mapping in
+   `ci-router-select.yml`.
 
-Set `CI_RUNNER_GITHUB_STANDARD_CONCURRENCY_LIMIT` only after confirming the plan and any support-approved adjustments. Do not set it based on guesses.
+Integration checklist for TanStack Source: authenticated read-only account/plan
+API, quota/usage source, concurrency or queue headroom source, runner profile
+mapping, freshness TTL, failure mode (fail closed), and a provider-specific
+monitor service.
 
-## TanStack Source
+## Admission policy details
 
-A future adapter must implement the same snapshot contract. Keep authentication, plan quotas, queue capacity, region/runner availability and freshness checks inside the provider adapter. Never add TanStack-specific logic to the core selector.
-
-## Capacity signal levels
-
-- `known`: authoritative provider data or an atomic local reservation ledger gives a usable slot count.
-- `configured`: operator supplied a documented provider ceiling, but the actual live active count is not yet measured. This is insufficient for strict live-capacity admission without a reliable reservation/accounting model.
-- `unknown`: capacity data is missing/stale/unauthorized. Fail closed for strict scheduling.
-
-### Budget-scope caveats
-
-The GitHub budget endpoint can return organization, repository, enterprise and other scopes. This monitor is an organization-wide account signal. If it sees a **hard-stop repository** budget, it reports `unknown` until repository identity is available at route time. If it sees a **hard-stop enterprise** budget, it reports `unknown` because the organization usage summary cannot prove enterprise-wide consumption. These are deliberately conservative; they are not treated as clear/eligible.
-
-The GitHub usage summary is documented as a public-preview API. The monitor records the current UTC calendar-month usage, and the budget response schema does not expose a canonical remaining amount/reset timestamp. Validate the monitor against the organization's billing settings before using it as a production hard gate. A missing/unsupported endpoint or insufficient permissions produces `unknown`.
+- `account.status=unknown` and missing account snapshots are never eligible.
+- `infrastructure.status=degraded` is rejected for strict admission.
+- Capacity is `known` only from the local reservation ledger; it is never
+  inferred from public health.

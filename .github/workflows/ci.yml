@@ -22,14 +22,41 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate deployment scripts
-        run: bash -n scripts/*.sh scripts/lib/*.sh
+      - name: Shell syntax validation
+        run: bash -n scripts/*.sh scripts/lib/*.sh router/ops/*.sh
+      - name: ShellCheck
+        run: shellcheck -x scripts/*.sh scripts/lib/*.sh router/ops/*.sh
   rust:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format check
+        run: cargo fmt --manifest-path router/Cargo.toml -- --check
+      - name: Clippy
+        run: cargo clippy --locked --all-targets --manifest-path router/Cargo.toml -- -D warnings
       - name: Run router tests
         run: cargo test --locked --manifest-path router/Cargo.toml
       - name: Build router
         run: cargo build --release --locked --manifest-path router/Cargo.toml
+  repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check repository secrets hygiene
+        run: |
+          set -euo pipefail
+          if grep -rInE 'CI_ROUTER_BLACKSMITH_MCP_TOKEN=[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN (RSA |EC )?PRIVATE KEY' \
+            --exclude-dir=.git --exclude-dir=docs .; then
+            echo "::error::Possible committed credential found"
+            exit 1
+          fi
+      - name: Validate systemd unit syntax presence
+        run: |
+          set -euo pipefail
+          for unit in systemd/ci-router.service systemd/ci-router-provider-health.service \
+            systemd/ci-router-blacksmith-account.service systemd/ci-runner-github-account.service; do
+            test -f "$unit" || { echo "::error::missing $unit"; exit 1; }
+          done

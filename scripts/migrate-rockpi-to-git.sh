@@ -76,6 +76,8 @@ fi
 install_github_app_git_helpers "$REPO"
 
 echo "== Run repository tests and build the release binary =="
+# The inner script runs under bash -c and must not expand locally.
+# shellcheck disable=SC2016
 as_deploy_user bash -c '
   set -Eeuo pipefail
   source "$HOME/.cargo/env"
@@ -90,7 +92,7 @@ as_deploy_user bash -c '
 BACKUP_DIR="/srv/ci-router-data/backups/ci-runner-migration-$(date -u +%Y%m%dT%H%M%SZ)"
 install -d -o root -g root -m 0700 "$BACKUP_DIR"
 
-for unit in ci-router.service ci-router-provider-health.service ci-router-blacksmith-account.service; do
+for unit in ci-router.service ci-router-provider-health.service ci-router-blacksmith-account.service ci-runner-github-account.service; do
   if [[ -e "$SYSTEMD_DIR/$unit" ]]; then
     cp -a "$SYSTEMD_DIR/$unit" "$BACKUP_DIR/$unit"
   else
@@ -111,7 +113,7 @@ rollback() {
   cleanup_github_app_git_token
   if [[ $rc -ne 0 && $DEPLOY_STARTED -eq 1 ]]; then
     echo "Migration failed; restoring previous service definitions..." >&2
-    for unit in ci-router.service ci-router-provider-health.service ci-router-blacksmith-account.service; do
+    for unit in ci-router.service ci-router-provider-health.service ci-router-blacksmith-account.service ci-runner-github-account.service; do
       if [[ -e "$BACKUP_DIR/$unit" ]]; then
         cp -a "$BACKUP_DIR/$unit" "$SYSTEMD_DIR/$unit"
       else
@@ -126,6 +128,9 @@ rollback() {
     systemctl daemon-reload || true
     systemctl restart ci-router-blacksmith-account.service || true
     systemctl restart ci-router-provider-health.service || true
+    if [[ -e "$SYSTEMD_DIR/ci-runner-github-account.service" && -r /etc/ci-router/github.env ]]; then
+      systemctl restart ci-runner-github-account.service || true
+    fi
     systemctl restart ci-router.service || true
     echo "Previous service definitions restored. Backup: $BACKUP_DIR" >&2
   fi
@@ -146,16 +151,28 @@ systemd-analyze verify \
   "$SYSTEMD_DIR/ci-router.service" \
   "$SYSTEMD_DIR/ci-router-provider-health.service" \
   "$SYSTEMD_DIR/ci-router-blacksmith-account.service"
+if [[ -e "$SYSTEMD_DIR/ci-runner-github-account.service" ]]; then
+  systemd-analyze verify "$SYSTEMD_DIR/ci-runner-github-account.service"
+fi
 
 systemctl daemon-reload
 systemctl enable ci-router.service ci-router-provider-health.service ci-router-blacksmith-account.service
+if [[ -r /etc/ci-router/github.env ]]; then
+  systemctl enable ci-runner-github-account.service
+fi
 systemctl restart ci-router-provider-health.service
 systemctl restart ci-router-blacksmith-account.service
+if [[ -r /etc/ci-router/github.env ]]; then
+  systemctl restart ci-runner-github-account.service
+fi
 systemctl restart ci-router.service
 
 for unit in ci-router-provider-health.service ci-router-blacksmith-account.service ci-router.service; do
   systemctl is-active --quiet "$unit" || fail "$unit did not become active"
 done
+if [[ -r /etc/ci-router/github.env ]]; then
+  systemctl is-active --quiet ci-runner-github-account.service || fail "ci-runner-github-account.service did not become active"
+fi
 
 healthy=0
 for _ in $(seq 1 25); do
@@ -167,6 +184,7 @@ for _ in $(seq 1 25); do
 done
 [[ $healthy -eq 1 ]] || fail "Router /healthz did not pass after migration"
 curl --fail --silent http://127.0.0.1:8080/v1/provider-health >/dev/null || fail "Router provider-health endpoint failed"
+curl --fail --silent http://127.0.0.1:8080/v1/providers >/dev/null || fail "Router providers endpoint failed"
 
 DEPLOY_STARTED=0
 trap - EXIT
