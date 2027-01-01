@@ -23,6 +23,14 @@ All downstream jobs in the workflow use the returned `selected_runner`. There is
 no fallback job on a second provider. Failures after selection are visible as
 execution failures.
 
+## Optional router smoke workflow
+
+`.github/workflows/router-smoke.yml` is a manual (`workflow_dispatch`)
+end-to-end diagnostic only. It routes one job via `ci-router-select.yml`,
+runs a tiny smoke check on the selected runner, and always releases the lease
+via `ci-router-release.yml`. It is not a required check; the required `ci`
+workflow stays GitHub-hosted so repository CI works with the router offline.
+
 ## Modules (`router/src/`)
 
 | File | Responsibility |
