@@ -1,0 +1,31 @@
+[Unit]
+Description=n0safe CI Router
+Wants=network-online.target ci-router-provider-health.service ci-router-blacksmith-account.service
+After=network-online.target local-fs.target ci-router-provider-health.service ci-router-blacksmith-account.service
+RequiresMountsFor=/srv/ci-router-data
+
+[Service]
+Type=simple
+User=sebille
+Group=sebille
+WorkingDirectory=/opt/ci-runner/router
+EnvironmentFile=/etc/ci-router/ci-router.env
+Environment=RUST_LOG=info
+ExecStart=/opt/ci-runner/router/target/release/ci-router
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+ReadWritePaths=/srv/ci-router-data
+
+[Install]
+WantedBy=multi-user.target
