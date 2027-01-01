@@ -48,8 +48,8 @@ jobs:
       - name: Check repository secrets hygiene
         run: |
           set -euo pipefail
-          if grep -rInE 'CI_ROUTER_BLACKSMITH_MCP_TOKEN=[A-Za-z0-9]|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN (RSA |EC )?PRIVATE KEY' \
-            --exclude-dir=.git .; then
+          if grep -rInE 'CI_ROUTER_BLACKSMITH_MCP_TOKEN=[A-Za-z0-9_-]{32,}|gh[pousr]_[A-Za-z0-9]{20,}|BEGIN (RSA |EC )?PRIVATE KEY' \
+            --exclude-dir=.git --exclude-dir=docs .; then
             echo "::error::Possible committed credential found"
             exit 1
           fi

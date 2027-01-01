@@ -111,6 +111,8 @@ rollback() {
 }
 trap rollback EXIT
 
+# The inner script runs under bash -c and must not expand locally.
+# shellcheck disable=SC2016
 as_deploy_user bash -c '
   set -Eeuo pipefail
   source "$HOME/.cargo/env"

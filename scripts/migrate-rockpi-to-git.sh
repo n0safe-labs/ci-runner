@@ -76,6 +76,8 @@ fi
 install_github_app_git_helpers "$REPO"
 
 echo "== Run repository tests and build the release binary =="
+# The inner script runs under bash -c and must not expand locally.
+# shellcheck disable=SC2016
 as_deploy_user bash -c '
   set -Eeuo pipefail
   source "$HOME/.cargo/env"
