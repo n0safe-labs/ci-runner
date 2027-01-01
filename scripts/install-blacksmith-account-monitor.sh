@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TOKEN_FILE="/etc/ci-runner/blacksmith.env"
+TOKEN_FILE="/etc/ci-router/blacksmith.env"
 STATE_FILE="/srv/ci-router-data/health/blacksmith-account.json"
 
 if [[ ${EUID} -ne 0 ]]; then exec sudo -E bash "$0" "$@"; fi
@@ -22,7 +22,7 @@ getent passwd "$ROUTER_USER" >/dev/null || { echo "Unknown router user: $ROUTER_
 if [[ -z "$ROUTER_GROUP" ]]; then ROUTER_GROUP="$(id -gn "$ROUTER_USER")"; fi
 getent group "$ROUTER_GROUP" >/dev/null || { echo "Unknown router group: $ROUTER_GROUP" >&2; exit 1; }
 
-install -d -o root -g root -m 0700 /etc/ci-runner
+install -d -o root -g root -m 0700 /etc/ci-router
 install -d -o root -g root -m 0755 /usr/local/lib/ci-runner
 install -d -o root -g "$ROUTER_GROUP" -m 0770 /srv/ci-router-data/health
 
