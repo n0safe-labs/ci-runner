@@ -12,12 +12,18 @@ git -C "$ROOT" branch -M main
 if gh repo view "$FULL" >/dev/null 2>&1; then
   echo "$FULL already exists; using it."
 else
-  gh repo create "$FULL" --private --description "Provider-neutral CI runner control plane and setup docs" --disable-wiki --source "$ROOT" --remote origin --push
+  gh repo create "$FULL" --private --description "Provider-neutral CI runner control plane and setup docs" --source "$ROOT" --remote origin --push
   echo "Created private repository: https://github.com/$FULL"
   exit 0
 fi
 if ! git -C "$ROOT" remote get-url origin >/dev/null 2>&1; then
   git -C "$ROOT" remote add origin "https://github.com/${FULL}.git"
+else
+  ORIGIN_URL="$(git -C "$ROOT" remote get-url origin)"
+  case "$ORIGIN_URL" in
+    "https://github.com/${FULL}.git"|"https://github.com/${FULL}"|"git@github.com:${FULL}.git"|"ssh://git@github.com/${FULL}.git") ;;
+    *) echo "ERROR: origin points to an unexpected remote: $ORIGIN_URL" >&2; exit 1 ;;
+  esac
 fi
 git -C "$ROOT" add -A
 if ! git -C "$ROOT" diff --cached --quiet; then
