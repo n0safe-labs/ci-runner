@@ -63,7 +63,7 @@ else
   if ! runuser -u "$DEPLOY_USER" -- env \
       HOME="$DEPLOY_HOME" GIT_ASKPASS="$BOOTSTRAP_ASKPASS" \
       GIT_TERMINAL_PROMPT=0 \
-      git clone --branch main --single-branch "$EXPECTED_REMOTE" "$REPO"; then
+      git -c credential.helper= clone --branch main --single-branch "$EXPECTED_REMOTE" "$REPO"; then
     rm -f /run/ci-runner/github-token
     fail "GitHub App-authenticated clone failed"
   fi
