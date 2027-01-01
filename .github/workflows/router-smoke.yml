@@ -1,0 +1,56 @@
+name: Router smoke
+
+# Optional, non-gating diagnostic: verifies the CI router end to end
+# (route -> selected runner -> release). Does NOT gate pull requests.
+# The required `ci` workflow stays GitHub-hosted (ubuntu-latest) and
+# independent of the router/ROCK Pi, so repository CI works when the
+# router is offline.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  route:
+    runs-on: ubuntu-latest
+    outputs:
+      selected_runner: ${{ steps.select.outputs.selected_runner }}
+      selected_provider: ${{ steps.select.outputs.selected_provider }}
+      selected_kind: ${{ steps.select.outputs.selected_kind }}
+      lease_id: ${{ steps.select.outputs.lease_id }}
+    steps:
+      - id: select
+        uses: n0safe-labs/.github/.github/workflows/ci-router-select.yml@66c2f5f3b1f4b194aa86ba0b65b99e6b85280139
+        with:
+          profile: linux-2cpu
+          required_jobs: '1'
+        secrets:
+          CI_ROUTER_CF_ACCESS_CLIENT_ID: ${{ secrets.CI_ROUTER_CF_ACCESS_CLIENT_ID }}
+          CI_ROUTER_CF_ACCESS_CLIENT_SECRET: ${{ secrets.CI_ROUTER_CF_ACCESS_CLIENT_SECRET }}
+
+  smoke:
+    needs: route
+    runs-on: ${{ needs.route.outputs.selected_runner }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Smoke check on selected runner
+        run: |
+          echo "provider=${{ needs.route.outputs.selected_provider }}"
+          echo "kind=${{ needs.route.outputs.selected_kind }}"
+          uname -a
+          python3 --version
+
+  release:
+    needs: [route, smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: n0safe-labs/.github/.github/workflows/ci-router-release.yml@66c2f5f3b1f4b194aa86ba0b65b99e6b85280139
+        with:
+          lease_id: ${{ needs.route.outputs.lease_id }}
+        secrets:
+          CI_ROUTER_CF_ACCESS_CLIENT_ID: ${{ secrets.CI_ROUTER_CF_ACCESS_CLIENT_ID }}
+          CI_ROUTER_CF_ACCESS_CLIENT_SECRET: ${{ secrets.CI_ROUTER_CF_ACCESS_CLIENT_SECRET }}
