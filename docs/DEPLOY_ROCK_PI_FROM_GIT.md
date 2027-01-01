@@ -43,7 +43,10 @@ Copy the repository bootstrap script to the ROCK Pi, then run it once with
 `sudo` (it prompts for your password only for this step):
 
 ```bash
-scp scripts/bootstrap-rockpi-github-app.sh sebille@192.168.1.34:/tmp/
+scp scripts/bootstrap-rockpi-github-app.sh \
+  scripts/github-app-installation-token.sh \
+  scripts/ci-runner-git-askpass.sh \
+  sebille@192.168.1.34:/tmp/
 ssh -t sebille@192.168.1.34 'sudo bash /tmp/bootstrap-rockpi-github-app.sh'
 ```
 

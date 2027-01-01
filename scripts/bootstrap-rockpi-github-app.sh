@@ -84,14 +84,14 @@ umask 022
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 helper_src=""
 askpass_src=""
-for base in "$SCRIPT_DIR" "$REPO/scripts"; do
-  if [[ -r "$base/github-app-installation-token.sh" ]]; then
+for base in "$SCRIPT_DIR" "$REPO/scripts" "$DEPLOY_HOME/projects/ci-runner/scripts"; do
+  if [[ -r "$base/github-app-installation-token.sh" && -r "$base/ci-runner-git-askpass.sh" ]]; then
     helper_src="$base/github-app-installation-token.sh"
     askpass_src="$base/ci-runner-git-askpass.sh"
     break
   fi
 done
-[[ -n "$helper_src" && -r "$askpass_src" ]] || fail "Token helper scripts not found next to $0"
+[[ -n "$helper_src" && -n "$askpass_src" ]] || fail "Token helper scripts not found. Copy github-app-installation-token.sh and ci-runner-git-askpass.sh from scripts/ next to $0, then re-run."
 
 install -o root -g root -m 0755 "$helper_src" "$TOKEN_HELPER"
 install -o root -g root -m 0755 "$askpass_src" "$ASKPASS"
