@@ -67,8 +67,22 @@ def github_get(path: str, token: str, query: dict[str, str] | None = None) -> An
                 raise MonitorError("github_http_" + str(response.status))
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
-        # Never include response bodies: they can contain sensitive account details.
-        raise MonitorError("github_http_" + str(error.code)) from None
+        # Record only safe diagnostics: the accepted-permission hint and the
+        # generic GitHub error message (never raw bodies or account details).
+        accepted = error.headers.get("X-Accepted-GitHub-Permissions", "") if error.headers else ""
+        message = ""
+        try:
+            payload = json.loads(error.read().decode("utf-8"))
+            if isinstance(payload, dict) and isinstance(payload.get("message"), str):
+                message = payload["message"][:120]
+        except Exception:
+            pass
+        detail = f"github_http_{error.code}"
+        if accepted:
+            detail += f" accepted_permissions={accepted[:120]}"
+        if message:
+            detail += f" message={message}"
+        raise MonitorError(detail) from None
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError):
         raise MonitorError("github_transport_or_json_error") from None
 
