@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# One-time transition from manually deployed source paths to /opt/ci-runner.
-# Secrets under /etc and persistent state under /srv are deliberately retained.
+# One-time transition from the manually deployed source paths to /opt/ci-runner.
+# App credentials stay under /etc; short-lived Git tokens exist only in /run.
 
 if [[ $EUID -ne 0 ]]; then
   echo "Run with: sudo bash $0"
@@ -12,65 +12,62 @@ fi
 DEPLOY_USER=sebille
 DEPLOY_HOME="$(getent passwd "$DEPLOY_USER" | cut -d: -f6)"
 REPO=/opt/ci-runner
-TOKEN_FILE="$DEPLOY_HOME/.config/ci-runner/github-token"
-ASKPASS=/usr/local/libexec/ci-runner-git-askpass
 EXPECTED_REMOTE=https://github.com/n0safe-labs/ci-runner.git
 SYSTEMD_DIR=/etc/systemd/system
+BOOTSTRAP_TOKEN_HELPER=/usr/local/libexec/ci-runner-github-token
+BOOTSTRAP_ASKPASS=/usr/local/libexec/ci-runner-git-askpass
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 [[ -n "$DEPLOY_HOME" && -d "$DEPLOY_HOME" ]] || fail "Could not resolve home directory for $DEPLOY_USER"
-[[ -r "$TOKEN_FILE" ]] || fail "Missing/unreadable $TOKEN_FILE. Store your GitHub read token there first."
-runuser -u "$DEPLOY_USER" -- test -r "$TOKEN_FILE" || fail "$DEPLOY_USER cannot read $TOKEN_FILE"
-[[ -r /etc/ci-router/ci-router.env ]] || fail "Missing/unreadable /etc/ci-router/ci-router.env"
-[[ -r /etc/ci-router/provider-health.env ]] || fail "Missing/unreadable /etc/ci-router/provider-health.env"
-[[ -r /etc/ci-router/blacksmith-mcp.env ]] || fail "Missing/unreadable /etc/ci-router/blacksmith-mcp.env"
+[[ -r /etc/ci-router/github-app.env ]] || fail "Missing /etc/ci-router/github-app.env"
+[[ -r /etc/ci-router/github-app.private-key.pem ]] || fail "Missing /etc/ci-router/github-app.private-key.pem"
+[[ -r /etc/ci-router/ci-router.env ]] || fail "Missing /etc/ci-router/ci-router.env"
+[[ -r /etc/ci-router/provider-health.env ]] || fail "Missing /etc/ci-router/provider-health.env"
+[[ -r /etc/ci-router/blacksmith-mcp.env ]] || fail "Missing /etc/ci-router/blacksmith-mcp.env"
+[[ -x "$BOOTSTRAP_TOKEN_HELPER" && -x "$BOOTSTRAP_ASKPASS" ]] || fail "GitHub App bootstrap helpers are missing; follow docs/DEPLOY_ROCK_PI_FROM_GIT.md first"
 mountpoint -q /srv/ci-router-data || fail "/srv/ci-router-data is not mounted; refusing to place backups on the root filesystem"
 command -v runuser >/dev/null || fail "runuser is required"
 command -v git >/dev/null || fail "git is required"
 command -v systemctl >/dev/null || fail "systemctl is required"
 
-install -d -o root -g root -m 0755 /usr/local/libexec
-cat > "$ASKPASS" <<'ASKPASS_EOF'
-#!/bin/sh
-set -eu
-TOKEN_FILE=/home/sebille/.config/ci-runner/github-token
-case "${1:-}" in
-  *Username*) printf '%s\n' 'x-access-token' ;;
-  *Password*) exec cat "$TOKEN_FILE" ;;
-  *) exit 1 ;;
-esac
-ASKPASS_EOF
-chown root:root "$ASKPASS"
-chmod 0755 "$ASKPASS"
-
-as_deploy_user() {
-  runuser -u "$DEPLOY_USER" -- env \
-    HOME="$DEPLOY_HOME" \
-    USER="$DEPLOY_USER" \
-    LOGNAME="$DEPLOY_USER" \
-    PATH="$DEPLOY_HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
-    GIT_ASKPASS="$ASKPASS" \
-    GIT_TERMINAL_PROMPT=0 \
-    "$@"
-}
-git_auth() {
-  as_deploy_user git -c credential.helper= "$@"
-}
-
+# Establish the authenticated checkout before changing any live service.
 if [[ -d "$REPO/.git" ]]; then
-  remote="$(as_deploy_user git -C "$REPO" remote get-url origin)"
+  remote="$(runuser -u "$DEPLOY_USER" -- git -C "$REPO" remote get-url origin)"
   [[ "$remote" == "$EXPECTED_REMOTE" ]] || fail "$REPO already exists but origin is $remote"
-  clean="$(as_deploy_user git -C "$REPO" status --porcelain)"
+  clean="$(runuser -u "$DEPLOY_USER" -- git -C "$REPO" status --porcelain)"
   [[ -z "$clean" ]] || fail "$REPO has local modifications; back them up before migration"
+  # Source the checked-out helper library only after confirming the checkout.
+  source "$REPO/scripts/lib/rockpi-github-app-auth.sh"
+  prepare_github_app_git_token
+  trap cleanup_github_app_git_token EXIT
   git_auth -C "$REPO" fetch origin main
   as_deploy_user git -C "$REPO" merge --ff-only origin/main
+  cleanup_github_app_git_token
+  trap - EXIT
 else
   if [[ -e "$REPO" ]] && [[ -n "$(find "$REPO" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
-    fail "$REPO exists and is not an empty Git checkout; move it aside before migration"
+    fail "$REPO exists and is not an empty checkout; inspect it before proceeding"
   fi
   install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" -m 0755 "$REPO"
-  git_auth clone --branch main --single-branch "$EXPECTED_REMOTE" "$REPO"
+  # Bootstrap helpers were installed from the one-time setup instructions.
+  install -d -o root -g "$(id -gn "$DEPLOY_USER")" -m 0750 /run/ci-runner
+  (umask 077; "$BOOTSTRAP_TOKEN_HELPER" > /run/ci-runner/github-token)
+  chown "root:$(id -gn "$DEPLOY_USER")" /run/ci-runner/github-token
+  chmod 0440 /run/ci-runner/github-token
+  if ! runuser -u "$DEPLOY_USER" -- env \
+      HOME="$DEPLOY_HOME" GIT_ASKPASS="$BOOTSTRAP_ASKPASS" \
+      GIT_TERMINAL_PROMPT=0 \
+      git clone --branch main --single-branch "$EXPECTED_REMOTE" "$REPO"; then
+    rm -f /run/ci-runner/github-token
+    fail "GitHub App-authenticated clone failed"
+  fi
+  rm -f /run/ci-runner/github-token
+  source "$REPO/scripts/lib/rockpi-github-app-auth.sh"
 fi
+
+# Refresh the root-owned helpers from the repository so subsequent pulls use
+# the exact versioned implementation.
+install_github_app_git_helpers "$REPO"
 
 echo "== Run repository tests and build the release binary =="
 as_deploy_user bash -c '
@@ -105,6 +102,7 @@ fi
 DEPLOY_STARTED=0
 rollback() {
   local rc=$?
+  cleanup_github_app_git_token
   if [[ $rc -ne 0 && $DEPLOY_STARTED -eq 1 ]]; then
     echo "Migration failed; restoring previous service definitions..." >&2
     for unit in ci-router.service ci-router-provider-health.service ci-router-blacksmith-account.service; do
@@ -137,7 +135,6 @@ install -m 0644 "$REPO/systemd/ci-router-blacksmith-account.service" "$SYSTEMD_D
 
 # This old drop-in redirects ExecStart/WorkingDirectory to the detached source tree.
 rm -f "$DROPIN"
-DEPLOY_STARTED=1
 
 systemd-analyze verify \
   "$SYSTEMD_DIR/ci-router.service" \
@@ -167,11 +164,12 @@ curl --fail --silent http://127.0.0.1:8080/v1/provider-health >/dev/null || fail
 
 DEPLOY_STARTED=0
 trap - EXIT
+cleanup_github_app_git_token
 
 echo
 echo "Repository-managed deployment is active."
 echo "Checkout: $REPO"
 echo "Router: $REPO/router/target/release/ci-router"
 echo "Backup: $BACKUP_DIR"
-echo "Secrets in /etc/ci-router and state in /srv/ci-router-data were retained."
+echo "GitHub App private key remains under /etc/ci-router; runtime state remains under /srv/ci-router-data."
 echo "Future updates: sudo bash $REPO/scripts/update-rockpi.sh"
