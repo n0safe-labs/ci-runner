@@ -38,8 +38,8 @@ if [[ -d "$REPO/.git" ]]; then
   [[ -z "$clean" ]] || fail "$REPO has local modifications; back them up before migration"
   # Source the checked-out helper library only after confirming the checkout.
   source "$REPO/scripts/lib/rockpi-github-app-auth.sh"
-  prepare_github_app_git_token
   trap cleanup_github_app_git_token EXIT
+  prepare_github_app_git_token
   git_auth -C "$REPO" fetch origin main
   as_deploy_user git -C "$REPO" merge --ff-only origin/main
   cleanup_github_app_git_token
@@ -51,7 +51,10 @@ else
   install -d -o "$DEPLOY_USER" -g "$DEPLOY_USER" -m 0755 "$REPO"
   # Bootstrap helpers were installed from the one-time setup instructions.
   install -d -o root -g "$(id -gn "$DEPLOY_USER")" -m 0750 /run/ci-runner
-  (umask 077; "$BOOTSTRAP_TOKEN_HELPER" > /run/ci-runner/github-token)
+  if ! (umask 077; "$BOOTSTRAP_TOKEN_HELPER" > /run/ci-runner/github-token); then
+    rm -f /run/ci-runner/github-token
+    fail "Could not mint a GitHub App installation token"
+  fi
   chown "root:$(id -gn "$DEPLOY_USER")" /run/ci-runner/github-token
   chmod 0440 /run/ci-runner/github-token
   if ! runuser -u "$DEPLOY_USER" -- env \
