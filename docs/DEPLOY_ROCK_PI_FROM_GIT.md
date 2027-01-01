@@ -16,57 +16,36 @@ The migration backs up old systemd unit definitions to /srv/ci-router-data/backu
 
 ## One-time setup
 
-The ROCK Pi uses HTTPS authentication with a GitHub read token. The token is stored outside Git in the `/home/sebille/.config/ci-runner/github-token` file (mode `0600`). The remote URL contains no credential, and Git is configured to prompt through a small askpass helper.
+The ROCK Pi authenticates with the GitHub App installed on `n0safe-labs/ci-runner`. The App should be installed only on repository `ci-runner` and granted **Contents: Read-only**. The App ID, Client ID and Installation ID are public identifiers; the PEM private key is the secret.
 
-The token must be able to read the private `n0safe-labs/ci-runner` repository (for a fine-grained PAT, grant **Contents: Read-only** on this repository). Do not use a token with unnecessary write or organization-wide permissions.
+The device uses:
 
-### 1. Store the token securely
+- App ID: `6494691`
+- Client ID: `Iv23liOTxD45emGebP5T`
+- Installation ID: `200154330`
+- Private key: `/etc/ci-router/github-app.private-key.pem`
+- App configuration: `/etc/ci-router/github-app.env`
 
-Run this on the ROCK Pi. Paste the token only at the hidden prompt; it will not be echoed or placed in shell history:
+### 1. Copy the PEM private key to the ROCK Pi
 
-```bash
-sudo -u sebille bash -lc '
-  set -Eeuo pipefail
-  install -d -m 0700 "$HOME/.config/ci-runner"
-  read -rsp "GitHub read token: " token
-  printf "\n"
-  [[ -n "$token" ]] || { echo "Empty token" >&2; exit 1; }
-  umask 077
-  printf "%s\n" "$token" > "$HOME/.config/ci-runner/github-token"
-  unset token
-  chmod 0600 "$HOME/.config/ci-runner/github-token"
-'
-```
-
-### 2. Clone the private repository over HTTPS
+From the Mac, copy the downloaded PEM to a temporary path:
 
 ```bash
-sudo install -d -o sebille -g sebille -m 0755 /opt/ci-runner
-
-sudo -u sebille bash -lc '
-  set -Eeuo pipefail
-  TOKEN_FILE="$HOME/.config/ci-runner/github-token"
-  [[ -s "$TOKEN_FILE" ]] || { echo "Missing $TOKEN_FILE" >&2; exit 1; }
-  [[ -z "$(find /opt/ci-runner -mindepth 1 -maxdepth 1 -print -quit)" ]] || {
-    echo "/opt/ci-runner is not empty; inspect it before proceeding" >&2
-    exit 1
-  }
-  askpass="$(mktemp)"
-  trap '\''rm -f "$askpass"'\'' EXIT
-  cat > "$askpass" <<'\''ASKPASS_EOF'\''
-#!/bin/sh
-case "$1" in
-  *Username*) printf "%s\n" "x-access-token" ;;
-  *Password*) exec cat /home/sebille/.config/ci-runner/github-token ;;
-  *) exit 1 ;;
-esac
-ASKPASS_EOF
-  chmod 0700 "$askpass"
-  GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 \
-    git clone --branch main --single-branch \
-    https://github.com/n0safe-labs/ci-runner.git /opt/ci-runner
-'
+scp ~/Downloads/YOUR-APP-PRIVATE-KEY.pem \
+  sebille@192.168.1.34:/tmp/ci-runner-github-app.pem
 ```
+
+Do not print the PEM or commit it. The bootstrap script moves it to `/etc/ci-router`, owned by root with mode `0600`. When copying the key manually, use that same destination and ownership.
+
+### 2. Run the one-time GitHub App bootstrap
+
+Download the `bootstrap-rockpi-github-app.sh` setup script provided with the deployment instructions, copy it to `/tmp` on the ROCK Pi, then run:
+
+```bash
+sudo bash /tmp/bootstrap-rockpi-github-app.sh
+```
+
+The bootstrap writes the App identifiers to a root-only config file, creates the root-owned token-minting and Git askpass helpers, obtains a short-lived installation token, and clones this private repository over HTTPS. The token exists only under `/run/ci-runner` (tmpfs) during the Git operation and is deleted immediately afterwards. The token is never put in the remote URL, Git config, shell arguments or logs.
 
 ### 3. Migrate the live services
 
@@ -74,9 +53,9 @@ ASKPASS_EOF
 sudo bash /opt/ci-runner/scripts/migrate-rockpi-to-git.sh
 ```
 
-The migration verifies the existing environment files and persistent data mount, runs Python and Rust tests, builds the release binary with one Cargo job, installs the repository-owned service units and checks the router endpoints. It retains all existing credentials and snapshots. It also installs `/usr/local/libexec/ci-runner-git-askpass` for future authenticated fetches. On service migration failure, it attempts to restore the previous unit files and drop-in.
+The migration verifies the existing environment files and persistent data mount, fetches the latest `main`, runs Python and Rust tests, builds the release binary with one Cargo job, installs the repository-owned systemd units and checks the router endpoints. It retains existing provider credentials and runtime snapshots. It also installs the version-controlled GitHub App helpers for future updates. On service migration failure, it attempts to restore the previous unit files and drop-in.
 
-**Token lifetime matters:** a fine-grained PAT can be used until its configured expiry/revocation. A GitHub App installation token is short-lived (typically one hour); storing that token will not provide unattended future updates after it expires. For fully unattended rotation, the next improvement is to have the updater mint installation tokens from the GitHub App ID, installation ID and private key.
+The token helper signs a short-lived JWT with RS256, using the App Client ID as the issuer, then exchanges it at GitHub's installation-token endpoint. GitHub JWTs must expire within ten minutes; installation tokens expire after one hour. The updater mints a fresh installation token for each update, so no expiring token is stored persistently. See [GitHub's JWT documentation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/obtaining-a-json-web-token-jwt-for-a-github-app) and [installation authentication documentation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation).
 
 ## Routine updates
 

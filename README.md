@@ -51,5 +51,5 @@ After the one-time migration, the live checkout will be `/opt/ci-runner`. Merge 
 sudo bash /opt/ci-runner/scripts/update-rockpi.sh
 ```
 
-The updater fetches and fast-forwards `main`, runs tests, rebuilds the Rust binary, applies repository-owned systemd units, restarts the services, and checks health. A plain `git pull` is not sufficient because the Rust binary and services must also be updated. Provider credentials under `/etc/ci-router`, the Git read token under `/home/sebille/.config/ci-runner/`, and runtime state under `/srv/ci-router-data` remain outside the repository.
+The updater fetches and fast-forwards `main`, runs tests, rebuilds the Rust binary, applies repository-owned systemd units, restarts the services, and checks health. A plain `git pull` is not sufficient because the Rust binary and services must also be updated. The GitHub App PEM and provider credentials under `/etc/ci-router`, plus runtime state under `/srv/ci-router-data`, remain outside the repository. Installation tokens are minted on demand and are not persisted.
 
